@@ -24,7 +24,7 @@ from database import (
     get_stats_by_channel,
     get_total_stats,
 )
-from userbot import refresh_channels
+from userbot import refresh_channels, set_auth_code
 
 log = logging.getLogger("admin_bot")
 
@@ -73,6 +73,19 @@ def main_menu_kb() -> InlineKeyboardMarkup:
         [InlineKeyboardButton(text="📊 Статистика", callback_data="stats")],
         [InlineKeyboardButton(text="🔄 Вкл/Выкл бота", callback_data="toggle_bot")],
     ])
+
+
+@router.message(Command("code"))
+@admin_only
+async def cmd_code(message: Message):
+    """Receive Telethon auth code from admin."""
+    parts = message.text.strip().split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Формат: `/code 12345`", parse_mode="Markdown")
+        return
+    code = parts[1].strip()
+    set_auth_code(code)
+    await message.answer(f"✅ Код `{code}` передан в Telethon.", parse_mode="Markdown")
 
 
 @router.message(Command("start"))

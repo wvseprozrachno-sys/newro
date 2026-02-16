@@ -5,7 +5,7 @@ import logging
 from telethon import TelegramClient, events
 from telethon.tl.functions.channels import GetFullChannelRequest
 
-from config import API_ID, API_HASH, PHONE
+from config import API_ID, API_HASH, PHONE, ADMIN_ID, BOT_TOKEN
 from database import get_channels, get_setting, add_stat
 from ai_generator import generate_comment
 
@@ -15,6 +15,44 @@ client = TelegramClient("userbot_session", API_ID, API_HASH)
 
 # Cache of enabled channel IDs for fast lookup
 _enabled_channels: set[int] = set()
+
+# Event used to pass auth code from admin bot
+_auth_code_future: asyncio.Future | None = None
+
+
+def set_auth_code(code: str):
+    """Called from admin_bot when user sends the auth code."""
+    global _auth_code_future
+    if _auth_code_future and not _auth_code_future.done():
+        _auth_code_future.set_result(code)
+
+
+async def _code_callback():
+    """Called by Telethon when it needs an auth code."""
+    global _auth_code_future
+
+    # Send request to admin via bot
+    from aiogram import Bot
+    notify_bot = Bot(token=BOT_TOKEN)
+    try:
+        await notify_bot.send_message(
+            ADMIN_ID,
+            "🔐 Telethon требует код авторизации!\n\n"
+            "Telegram отправил код на твой аккаунт.\n"
+            "Отправь его сюда в формате:\n"
+            "`/code 12345`",
+            parse_mode="Markdown",
+        )
+    finally:
+        await notify_bot.session.close()
+
+    # Wait for code from admin
+    loop = asyncio.get_event_loop()
+    _auth_code_future = loop.create_future()
+
+    log.info("Waiting for auth code from admin...")
+    code = await asyncio.wait_for(_auth_code_future, timeout=300)  # 5 min timeout
+    return code
 
 
 async def refresh_channels():
@@ -95,9 +133,17 @@ async def on_new_post(event):
 
 async def start_userbot():
     """Start the userbot client."""
-    await client.start(phone=PHONE)
+    await client.start(phone=PHONE, code_callback=_code_callback)
     log.info("Userbot started successfully")
     await refresh_channels()
+
+    # Notify admin
+    from aiogram import Bot
+    notify_bot = Bot(token=BOT_TOKEN)
+    try:
+        await notify_bot.send_message(ADMIN_ID, "✅ Юзербот подключён и работает!")
+    finally:
+        await notify_bot.session.close()
 
 
 async def stop_userbot():
