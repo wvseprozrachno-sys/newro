@@ -1,0 +1,8 @@
+__pycache__/
+*.py[cod]
+*.session
+*.session-journal
+.env
+*.db
+venv/
+.venv/
