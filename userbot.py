@@ -18,6 +18,7 @@ _enabled_channels: set[int] = set()
 
 # Event used to pass auth code from admin bot
 _auth_code_future: asyncio.Future | None = None
+_password_future: asyncio.Future | None = None
 
 
 def set_auth_code(code: str):
@@ -25,6 +26,13 @@ def set_auth_code(code: str):
     global _auth_code_future
     if _auth_code_future and not _auth_code_future.done():
         _auth_code_future.set_result(code)
+
+
+def set_password(password: str):
+    """Called from admin_bot when user sends the 2FA password."""
+    global _password_future
+    if _password_future and not _password_future.done():
+        _password_future.set_result(password)
 
 
 async def _code_callback():
@@ -53,6 +61,31 @@ async def _code_callback():
     log.info("Waiting for auth code from admin...")
     code = await asyncio.wait_for(_auth_code_future, timeout=300)  # 5 min timeout
     return code
+
+
+async def _password_callback():
+    """Called by Telethon when it needs the 2FA password."""
+    global _password_future
+
+    from aiogram import Bot
+    notify_bot = Bot(token=BOT_TOKEN)
+    try:
+        await notify_bot.send_message(
+            ADMIN_ID,
+            "🔑 Требуется облачный пароль (2FA)!\n\n"
+            "Отправь его сюда в формате:\n"
+            "`/password твой_пароль`",
+            parse_mode="Markdown",
+        )
+    finally:
+        await notify_bot.session.close()
+
+    loop = asyncio.get_event_loop()
+    _password_future = loop.create_future()
+
+    log.info("Waiting for 2FA password from admin...")
+    password = await asyncio.wait_for(_password_future, timeout=300)
+    return password
 
 
 async def refresh_channels():
@@ -133,7 +166,7 @@ async def on_new_post(event):
 
 async def start_userbot():
     """Start the userbot client."""
-    await client.start(phone=PHONE, code_callback=_code_callback)
+    await client.start(phone=PHONE, code_callback=_code_callback, password=_password_callback)
     log.info("Userbot started successfully")
     await refresh_channels()
 

@@ -24,7 +24,7 @@ from database import (
     get_stats_by_channel,
     get_total_stats,
 )
-from userbot import refresh_channels, set_auth_code
+from userbot import refresh_channels, set_auth_code, set_password
 
 log = logging.getLogger("admin_bot")
 
@@ -86,6 +86,19 @@ async def cmd_code(message: Message):
     code = parts[1].strip()
     set_auth_code(code)
     await message.answer(f"✅ Код `{code}` передан в Telethon.", parse_mode="Markdown")
+
+
+@router.message(Command("password"))
+@admin_only
+async def cmd_password(message: Message):
+    """Receive Telethon 2FA password from admin."""
+    parts = message.text.strip().split(maxsplit=1)
+    if len(parts) < 2:
+        await message.answer("Формат: `/password твой_пароль`", parse_mode="Markdown")
+        return
+    password = parts[1].strip()
+    set_password(password)
+    await message.answer("✅ Пароль передан в Telethon.")
 
 
 @router.message(Command("start"))
